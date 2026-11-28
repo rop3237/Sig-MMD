@@ -4,6 +4,8 @@ import preprocess
 from backtest import Backtest
 import model
 import os
+import json
+from datetime import datetime
 from pathlib import Path
 import utils
 from hyperparameters import args, split_info, PathRoot, preprocess_data_path, timer_precision
@@ -45,7 +47,116 @@ def check_backtest_files(root, split_dict):
     return total
 
 
-def main(args, split_info, mode="train", model_path=None, main_time=None):
+def rolling_splits():
+    """Annual rolling windows: 10 train months, 2 valid months, 12 test months."""
+    folds = []
+    for year in range(2013, 2016):
+        periods = {
+            "train_start": year * 10000 + 101,
+            "train_end": year * 10000 + 1031,
+            "validate_start": year * 10000 + 1101,
+            "validate_end": year * 10000 + 1231,
+            "test_start": (year + 1) * 10000 + 101,
+            "test_end": (year + 1) * 10000 + 1231,
+        }
+        folds.append(split_info._replace(split_dict=periods, start_year=year,
+                     start_month=1, end_year=year + 1, end_month=12))
+    return folds
+
+
+def load_preprocessed_data(period, cache_path):
+    cache_path = Path(cache_path)
+    print(f"Preprocessed data: {cache_path}")
+    if not cache_path.exists():
+        preprocess.create_preprocess_data(start_year=period.start_year,
+                                          start_month=period.start_month,
+                                          end_year=period.end_year,
+                                          end_month=period.end_month,
+                                          output_path=cache_path)
+    frame = pd.read_pickle(cache_path)
+    utils.check_nan(frame)
+    return frame
+
+
+def check_split_coverage(frame, periods, training=True):
+    """Reject empty/incomplete-month caches before allocating model inputs."""
+    counts = {}
+    dates = pd.to_numeric(frame["Date"], errors="raise").astype("int64")
+    names = ("train", "validate", "test") if training else ("test",)
+    for name in names:
+        start, end = periods[f"{name}_start"], periods[f"{name}_end"]
+        selected = dates.loc[dates.between(start, end)]
+        months = set((selected // 100).tolist())
+        required = {int(month.strftime("%Y%m")) for month in
+                    pd.period_range(str(start), str(end), freq="M")}
+        if selected.empty or required - months:
+            raise ValueError(f"Incomplete {name} cache for {start}-{end}: "
+                             f"missing months {sorted(required - months)}")
+        counts[name] = len(selected)
+    return counts
+
+
+def run_rolling(args, check_only=False):
+    if args.do_constant_output or args.do_constant_threshold:
+        raise ValueError("Rolling training requires the learned model, not constant-output mode")
+    folds = rolling_splits()
+    for fold in folds:
+        p = fold.split_dict
+        print(f"Train {p['train_start']}-{p['train_end']} | "
+              f"Valid {p['validate_start']}-{p['validate_end']} | "
+              f"Test {p['test_start']}-{p['test_end']}")
+        check_backtest_files(PathRoot, p)
+    # The shared cache contains per-Date-Pair features; it is sliced by date below.
+    # A later year's rows are never supplied to an earlier fold's training.
+    period = folds[0]._replace(end_year=folds[-1].end_year, end_month=12)
+    cache = Path(PathRoot) / "preprocess_data/preprocess_data_2013_01_to_2016_12.pickle"
+    if check_only and not cache.is_file():
+        raise FileNotFoundError(f"Cache missing: {cache}. Run without --check-only to build it.")
+    frame = load_preprocessed_data(period, cache)
+    for fold in folds:
+        counts = check_split_coverage(frame, fold.split_dict)
+        print(f"Test year {fold.end_year}: Date-Pair counts {counts}")
+    if check_only:
+        print("Rolling preflight passed; no model training or backtest executed.")
+        return []
+
+    run_id = "rolling_" + datetime.now().strftime("%Y-%m-%d_%H-%M-%S_%f")
+    output = Path(PathRoot) / "Record" / run_id
+    output.mkdir(parents=True, exist_ok=False)
+    manifest = dict(schedule="10 train months / 2 valid months / 1 test year",
+                    cache=str(cache), initialization="fresh model and optimizer per fold",
+                    folds=[dict(split=f.split_dict, status="pending") for f in folds])
+
+    def save_manifest():
+        (output / "rolling_summary.json").write_text(
+            json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    save_manifest()
+    results = []
+    for i, fold in enumerate(folds):
+        tag = f"fold_{i + 1}_train{fold.start_year}_test{fold.end_year}"
+        fold_args = args._replace(mode="train", model_path=None,
+                                 save_root=str(Path(args.save_root) / run_id / tag) + os.sep)
+        entry = manifest["folds"][i]
+        entry.update(status="running", checkpoint_root=fold_args.save_root,
+                     record_directory=str(output / tag))
+        save_manifest()
+        try:
+            result = main(fold_args, fold, mode="train", main_time=f"{run_id}/{tag}",
+                          preprocess_frame=frame)
+        except Exception as exc:
+            entry.update(status="failed", error=str(exc))
+            save_manifest()
+            raise
+        entry.update(status="completed", **result)
+        results.append(result)
+        save_manifest()
+    print(f"All 3 rolling folds completed: {output / 'rolling_summary.json'}")
+    return results
+
+
+def main(args, split_info, mode="train", model_path=None, main_time=None,
+         preprocess_frame=None):
     if mode not in ("train", "test"):
         raise ValueError("mode must be 'train' or 'test'")
     model_path = model_path if model_path is not None else args.model_path
@@ -64,26 +175,14 @@ def main(args, split_info, mode="train", model_path=None, main_time=None):
         main_time = utils.get_time()
     # Store period split infomation
     split_dict = split_info.split_dict
-    start_year = split_info.start_year
-    start_month = split_info.start_month
-    end_year = split_info.end_year
-    end_month = split_info.end_month
 
     experiment_file = f"{main_time}/"
     check_backtest_files(PathRoot, split_dict)
     print(f"Mode: {mode}; Test: {split_dict['test_start']} - {split_dict['test_end']}")
     print(f"Checkpoint: {model_path}")
-    print(f"Preprocessed data: {preprocess_data_path}")
-
-    # create preprocess data(.pickle) and read pickle
-    # the reason why use pickle rather than csv is that csv turn list into string and it is annoying
-    if not os.path.exists(preprocess_data_path):
-        preprocess.create_preprocess_data(start_year=start_year,
-                                          start_month=start_month,
-                                          end_year=end_year,
-                                          end_month=end_month)
-    preprocess_data = pd.read_pickle(preprocess_data_path)
-    utils.check_nan(preprocess_data)
+    preprocess_data = (preprocess_frame if preprocess_frame is not None else
+                       load_preprocessed_data(split_info, preprocess_data_path))
+    check_split_coverage(preprocess_data, split_dict, training=mode == "train")
 
     # split data into train, validation, and test set
     train, val, test = preprocess.Split_data(preprocess_data,
@@ -190,12 +289,15 @@ def main(args, split_info, mode="train", model_path=None, main_time=None):
                                  train_labels=train_labels,
                                  val_data=val_data,
                                  val_labels=val_labels,
-                                 do_test=True,
-                                 test_data=test_data,
-                                 test_labels=test_labels)
+                                 do_test=False)
             PT_model.plot_train_history(f"Loss={args.Loss}", experiment_file=experiment_file)
+            if not PT_model.best_model_name:
+                raise RuntimeError("Training produced no best validation checkpoint")
             print(f"Load best validation model {PT_model.best_model_name}")
             PT_model.load_model(PT_model.best_model_name)
+            # Record the actual checkpoint used to produce this fold's trades.
+            model_path = PT_model.best_model_name
+            args = args._replace(model_path=model_path)
         elif mode == "test":
             pass
         else:
@@ -224,6 +326,9 @@ def main(args, split_info, mode="train", model_path=None, main_time=None):
         records_df, pred_paras, open_prob, cor_mat = backtest_env.trade(timer_precision=timer_precision)
         backtest_env.summary()
 
+    return dict(best_checkpoint=model_path, split=split_dict,
+                train_rows=len(train), valid_rows=len(val), test_rows=len(test))
+
 
 if __name__ == '__main__':
     import argparse
@@ -231,19 +336,27 @@ if __name__ == '__main__':
     parser.add_argument(
         "--mode",
         type=str,
-        default=args.mode,
-        choices=["train", "test"]
+        default="rolling",
+        choices=["rolling", "train", "test"],
+        help="Default: three independent annual rolling training/backtest runs"
     )
     parser.add_argument(
         "--model_path",
         type=str,
-        default=args.model_path
+        default=None
     )
+    parser.add_argument("--check-only", action="store_true",
+                        help="Check rolling input files and cached split coverage without training")
     cli_args = parser.parse_args()
-
-    main_time = utils.get_time()
-    main(args, split_info,
-        mode=cli_args.mode,
-        model_path=cli_args.model_path,
-        main_time=main_time
-        )
+    if cli_args.mode == "rolling":
+        if cli_args.model_path is not None:
+            parser.error("Rolling runs train from scratch; --model_path is not supported")
+        run_rolling(args, check_only=cli_args.check_only)
+    else:
+        if cli_args.check_only:
+            parser.error("--check-only is supported with --mode rolling only")
+        checkpoint = cli_args.model_path
+        if cli_args.mode == "test" and checkpoint is None:
+            checkpoint = args.model_path
+        single_args = args._replace(model_path=checkpoint, mode=cli_args.mode)
+        main(single_args, split_info, mode=cli_args.mode, main_time=utils.get_time())
