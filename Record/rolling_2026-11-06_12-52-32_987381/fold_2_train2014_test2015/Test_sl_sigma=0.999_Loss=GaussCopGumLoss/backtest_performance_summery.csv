@@ -1,0 +1,24 @@
+,Summery,Value
+0,Total open count,75698.0
+1,Win per open,0.7669159026658564
+2,Lose per open,0.23308409733414356
+3,Win per record,0.5342818752415837
+4,Lose per record,0.16238104879530268
+5,Tie per record,0.3033370759631136
+6,Non Open per record,0.0343923134973955
+7,Discard per record,0.0
+8,Below Tax per record,0.2500598207218981
+9,Above Top per record,0.01888494174382006
+10,Normal Close per open,0.7536923036275727
+11,Stop Loss per open,0.034148854659304076
+12,Force Close per open,0.2121588417131232
+13,Earn amount,26706.007970000705
+14,Loss amount,-19024.53152999972
+15,Total P&L,7681.476440000987
+16,Profit per open,0.10147528917542058
+17,True earn amount per win count,0.460020118682618
+18,True Lose amount per lose count,-1.078243682271578
+19,Sharp ratio(daily),6.863611879436109
+20,Sortino ratio(daily),10.527445386812643
+21,MDD,-764.5350349999662
+22,MDD_percent,0.16769630357471585

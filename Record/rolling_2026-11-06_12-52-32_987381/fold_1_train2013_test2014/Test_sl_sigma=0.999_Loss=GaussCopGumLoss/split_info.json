@@ -1,0 +1,14 @@
+{
+    "split_dict": {
+        "train_start": 20130101,
+        "train_end": 20131031,
+        "validate_start": 20131101,
+        "validate_end": 20131231,
+        "test_start": 20140101,
+        "test_end": 20141231
+    },
+    "start_year": 2013,
+    "start_month": 1,
+    "end_year": 2014,
+    "end_month": 12
+}

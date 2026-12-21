@@ -1,0 +1,58 @@
+{
+  "schedule": "10 train months / 2 valid months / 1 test year",
+  "cache": "C:\\Users\\USER\\Desktop\\data 2015\\backtest\\preprocess_data\\preprocess_data_2013_01_to_2016_12.pickle",
+  "initialization": "fresh model and optimizer per fold",
+  "folds": [
+    {
+      "split": {
+        "train_start": 20130101,
+        "train_end": 20131031,
+        "validate_start": 20131101,
+        "validate_end": 20131231,
+        "test_start": 20140101,
+        "test_end": 20141231
+      },
+      "status": "completed",
+      "checkpoint_root": "C:\\Users\\USER\\Desktop\\data 2015\\backtest\\Train_ckpt\\rolling_2026-11-06_12-52-32_987381\\fold_1_train2013_test2014\\",
+      "record_directory": "C:\\Users\\USER\\Desktop\\data 2015\\backtest\\Record\\rolling_2026-11-06_12-52-32_987381\\fold_1_train2013_test2014",
+      "best_checkpoint": "C:\\Users\\USER\\Desktop\\data 2015\\backtest\\Train_ckpt\\rolling_2026-11-06_12-52-32_987381\\fold_1_train2013_test2014\\2026-11-06 12-52-27/BestEpoch=56_ValLoss=4.4740.pth",
+      "train_rows": 117344,
+      "valid_rows": 23344,
+      "test_rows": 144674
+    },
+    {
+      "split": {
+        "train_start": 20140101,
+        "train_end": 20141031,
+        "validate_start": 20141101,
+        "validate_end": 20141231,
+        "test_start": 20150101,
+        "test_end": 20151231
+      },
+      "status": "completed",
+      "checkpoint_root": "C:\\Users\\USER\\Desktop\\data 2015\\backtest\\Train_ckpt\\rolling_2026-11-06_12-52-32_987381\\fold_2_train2014_test2015\\",
+      "record_directory": "C:\\Users\\USER\\Desktop\\data 2015\\backtest\\Record\\rolling_2026-11-06_12-52-32_987381\\fold_2_train2014_test2015",
+      "best_checkpoint": "C:\\Users\\USER\\Desktop\\data 2015\\backtest\\Train_ckpt\\rolling_2026-11-06_12-52-32_987381\\fold_2_train2014_test2015\\2026-11-06 12-52-27/BestEpoch=85_ValLoss=4.3565.pth",
+      "train_rows": 121028,
+      "valid_rows": 23646,
+      "test_rows": 108658
+    },
+    {
+      "split": {
+        "train_start": 20150101,
+        "train_end": 20151031,
+        "validate_start": 20151101,
+        "validate_end": 20151231,
+        "test_start": 20160101,
+        "test_end": 20161231
+      },
+      "status": "completed",
+      "checkpoint_root": "C:\\Users\\USER\\Desktop\\data 2015\\backtest\\Train_ckpt\\rolling_2026-11-06_12-52-32_987381\\fold_3_train2015_test2016\\",
+      "record_directory": "C:\\Users\\USER\\Desktop\\data 2015\\backtest\\Record\\rolling_2026-11-06_12-52-32_987381\\fold_3_train2015_test2016",
+      "best_checkpoint": "C:\\Users\\USER\\Desktop\\data 2015\\backtest\\Train_ckpt\\rolling_2026-11-06_12-52-32_987381\\fold_3_train2015_test2016\\2026-11-06 12-52-27/BestEpoch=171_ValLoss=4.4697.pth",
+      "train_rows": 91722,
+      "valid_rows": 16936,
+      "test_rows": 110025
+    }
+  ]
+}
